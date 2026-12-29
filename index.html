@@ -21,7 +21,8 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0 auto; padding: 20px 20px 48px; max-width: 1480px; background: var(--bg); color: var(--fg);
+/* The table is 1150px wide at most: its columns in the grouped view, with 270px for the tool names */
+body { margin: 0 auto; padding: 20px 20px 48px; max-width: 1190px; background: var(--bg); color: var(--fg);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -69,6 +70,8 @@ details#filters summary { cursor: pointer; width: max-content; }
 .link:hover { text-decoration: underline; }
 
 /* Table */
+main { container-type: inline-size; }
+.flat th:first-child { width: 230px; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { position: sticky; top: 0; z-index: 1; padding: 6px 10px 6px 0; background: var(--bg); box-shadow: inset 0 -1px var(--line);
   text-align: left; font-weight: 600; font-size: 13px; white-space: nowrap; vertical-align: bottom; }
@@ -80,7 +83,6 @@ th:first-child, td:first-child { padding-left: 6px; }
 td.num, th.num { text-align: right; }
 td.date, td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.nw { white-space: nowrap; }
-td small { display: block; color: var(--muted); font-size: 11.5px; }
 td { overflow-wrap: break-word; }
 tr.Original { --tint: var(--original); }
 tr.Rewrite { --tint: var(--rewrite); }
@@ -88,18 +90,25 @@ tr.Speedup { --tint: var(--speedup); }
 tr[class] { background: var(--tint); }
 /* The tools of an opened group are indented, and so is their background */
 tr.child td:first-child { padding-left: 52px; background: linear-gradient(to right, var(--bg) 40px, transparent 40px); }
-/* A group has a one-line row with its name and description, folded or not */
+/* A group's own row, folded or not, takes one line: name, description and category tags.
+   Its cell ends before the last columns, so the line is given the width of the whole table */
 tr.group { cursor: pointer; background: none; }
 tr.group:hover { background: var(--soft); }
-tr.group td { padding-block: 3px; }
-tr.group .tool > div { display: flex; align-items: baseline; gap: 12px; }
-tr.group .name { flex: none; min-width: 150px; }
-tr.group .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#head.bare th:not(:first-child) { visibility: hidden; }   /* no columns to label while all groups are folded */
+tr.group td { padding-block: 4px; }
+tr.group .tool { width: calc(100cqw - 16px); }
+tr.group .tool > div { flex: 1; display: flex; align-items: baseline; gap: 10px; }
+tr.group .name { flex: none; }
+tr.group .desc { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+tr.group .cats { flex: none; }
+.cats { display: flex; flex-wrap: wrap; gap: 4px; }
+:not(.group) > td .cats { margin-top: 3px; }
+/* No columns to label while all groups are folded */
+#head.bare th:not(:first-child) { color: transparent; pointer-events: none; }
+#head.bare th:not(:first-child) button { visibility: hidden; }
 .tool { display: flex; gap: 4px; }
 .tool > div { min-width: 0; }
-.tool .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.tool .ref { font-size: 12px; margin-left: 6px; }
+.name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.ref { font-size: 12px; margin-left: 6px; }
 .fold { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; line-height: 20px; }
 .fold span { display: inline-block; transition: transform .12s; }
 .fold[aria-expanded=true] span { transform: rotate(90deg); }
@@ -108,15 +117,17 @@ tr.group .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 .v:hover { color: var(--accent); text-decoration: underline; }
 .v.on { color: var(--accent); }
 .v.flag { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); font-size: 11.5px; }
-.empty { padding: 32px 0; text-align: center; }
+/* Like topic tags on GitHub */
+.v.cat { padding: 1px 9px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 500; }
+.v.cat:hover, .v.cat.on { background: var(--accent); color: var(--on-accent); text-decoration: none; }
 
 footer { margin-top: 26px; max-width: 90ch; color: var(--muted); font-size: 13px; }
 footer p { margin: 4px 0; }
 
-/* Less important columns go first as the window narrows, but never the one sorted by */
-@media (max-width: 1320px) { .c-added:not(.sorted) { display: none; } }
-@media (max-width: 1240px) { .c-license { display: none; } }
-@media (max-width: 1120px) { .c-first:not(.sorted) { display: none; } }
+/* Less important columns go first when there is no room for all, but never the one sorted by.
+   In the flat view, the description takes the room of the license and the date added */
+.flat .c-license, .flat .c-added:not(.sorted), .flat.by-date_added .c-first { display: none; }
+@media (max-width: 1189px) { .c-added:not(.sorted), .flat .c-first:not(.sorted) { display: none; } }
 
 /* Narrow screens: each row becomes a block, with its cells in a line below the description */
 @media (max-width: 1080px) {
@@ -129,12 +140,16 @@ footer p { margin: 4px 0; }
   tr.group .fold { margin-left: -24px; }
   tr.group { padding: 3px 10px 3px 30px; }
   tr.group td { padding: 0; }
+  /* One line: name and description */
+  tr.group .cats { display: none; }
+  tr.group .tool { width: auto; }
+  td.about { flex: 1 1 100%; }
   td, td:first-child { padding: 0; border: 0; min-width: 0; }
   td:first-child { flex: 1 1 100%; }
   td:empty { display: none; }
+  .c-license { display: none; }
   td.c-first:not(:empty) { display: block !important; }
   td[data-l]::before { content: attr(data-l) " "; color: var(--muted); }
-  td small { display: inline; margin-left: 6px; }
 }
 @media (max-width: 760px) {
   body { padding: 14px 12px 36px; }
@@ -142,8 +157,6 @@ footer p { margin: 4px 0; }
   .bar input[type=search] { flex-basis: 100%; max-width: none; }
   .bar label span { display: none; }
   tr.child { margin-left: 24px; }
-  tr.group .name { min-width: 0; }
-  tr.group .tool > div { gap: 8px; }
   /* iOS zooms in on fields with smaller text */
   .bar input, .bar select { font-size: 16px; }
 }
@@ -218,8 +231,8 @@ const SORTS = {
 };
 const COLUMNS = [
   {label: 'Tool', sort: 'name'},
-  {label: 'Category', width: 146},
-  {label: 'Language', width: 84},
+  {label: 'Description', flat: true},   // in the grouped view, the group's own row has it
+  {label: 'Language', width: 108},
   {label: 'Type', width: 68},
   {label: 'AI', width: 68},
   {label: 'Parity', width: 72},
@@ -230,6 +243,8 @@ const COLUMNS = [
   {label: 'License', width: 112, cls: 'c-license'},
   {label: 'Added', sort: 'date_added', width: 86, cls: 'date c-added', title: 'When the tool was added to this table'},
 ];
+
+const columns = () => COLUMNS.filter(c => !c.flat || state.view === 'flat');
 
 let tools = [], byId = {}, catName = {}, catOrder = [];
 const state = {view: 'grouped', sort: 'name', desc: false, q: '', sel: {}};
@@ -316,32 +331,27 @@ const pick = (key, v, name, cls = '') =>
   `<button class="v ${cls}${selected(key).includes(v) ? ' on' : ''}" tabindex="-1" data-f="${key}" data-v="${esc(v)}" title="Filter by ${esc(name)}">${esc(name)}</button>`;
 const link = (url, text, cls = '') => /^https?:\/\//.test(url) ? `<a class="${cls}" href="${esc(url)}">${esc(text)}</a>` : `<span class="${cls}">${esc(text)}</span>`;
 
-function toolCell(t, note) {
+const catTags = t => `<div class="cats">${t.cats.map(c => pick('category', c, catName[c] || c, 'cat')).join('')}</div>`;
+
+function toolCell(t, group) {
   const refs = list(t.reference).map(r => /^10\./.test(r) ? link('https://doi.org/' + encodeURI(r), 'paper', 'ref')
     : link(r, /rxiv\.org|\.pdf$/i.test(r) ? 'paper' : 'article', 'ref')).join('');
   const flags = t.flags.map(v => pick('tag', v, FLAG_NAMES[v] || v, 'flag')).join('');
-  return `<td><div class="tool"><div>${link(t.url, t.name, 'name')}${refs}${flags}
-    <div class="desc">${esc(val(t.description))}</div>${note ? `<div class="from">${note}</div>` : ''}</div></div></td>`;
-}
-
-// The parents of a derived tool, apart from the original it is listed under
-function parentNote(t, group) {
-  const direct = group && t.parents.includes(group);
-  const names = t.parents.filter(p => p !== group).map(p => esc(p.name));
-  return names.length ? `${direct ? 'Also from' : 'From'} ${names.join(', ')}` : '';
+  return `<td>${link(t.url, t.name, 'name')}${refs}${flags}${group ? '' : catTags(t)}</td>`;   // in a group, its own row has the categories
 }
 
 // `remark` goes into the AI, parity and speedup columns, which are empty for an original
 function toolRow(t, group, remark) {
-  const ai = t.isOrig ? '' : pick('ai', t.ai, t.ai) + (t.agents.length ? `<small>${esc(t.agents.join(', '))}</small>` : '');
+  const ai = t.isOrig ? '' : pick('ai', t.ai, t.ai);
   const cell = (html, label, cls = '', more = '') => html ? `<td class="${cls}" data-l="${label}"${more}>${html}</td>` : `<td class="${cls}"></td>`;
   const claims = remark ? `<td class="muted" colspan="3">${remark}</td>`
     : cell(ai, 'AI', '', t.evidence ? ` title="Evidence: ${esc(t.evidence)}"` : '')
       + cell(list(t.parity).map(p => pick('parity', p, p)).join(''), 'Parity') + cell(esc(t.speedup), 'Speedup', 'nw');
+  const from = t.parents.length ? `<div class="from">From ${t.parents.map(p => esc(p.name)).join(', ')}</div>` : '';
   const own = (key, label, cls) => cell(key === 'stars' && t.stars !== '.' ? (+t.stars).toLocaleString('en') : esc(val(t[key])),
     label, cls + (key === state.sort ? ' sorted' : ''));
-  return `<tr class="${esc(t.type)}${group ? ' child' : ''}">${toolCell(t, parentNote(t, group))}
-    <td>${t.cats.map(c => pick('category', c, catName[c] || c)).join('<br>')}</td>
+  return `<tr class="${esc(t.type)}${group ? ' child' : ''}">${toolCell(t, group)}
+    ${group ? '' : `<td class="about">${esc(val(t.description))}${from}</td>`}
     <td>${t.langs.map(l => pick('language', l, l)).join(', ')}</td><td>${pick('type', t.type, t.type)}</td>${claims}
     ${own('first_commit', 'First commit', 'date c-first')}${own('last_commit', 'Last commit', 'date')}${own('stars', 'Stars', 'num')}
     ${own('license', 'License', 'c-license')}${own('date_added', 'Added', 'date c-added')}</tr>`;
@@ -349,10 +359,11 @@ function toolRow(t, group, remark) {
 
 // The text spans the columns that are visible at every width; the cells after it keep the others in place
 function groupRow(o, open) {
-  const rest = COLUMNS.slice(7).map(c => `<td class="${c.cls || ''}${c.sort === state.sort ? ' sorted' : ''}"></td>`).join('');
-  return `<tr class="group" data-id="${esc(o.id)}"><td colspan="7"><div class="tool">
+  const cols = columns(), span = cols.findIndex(c => c.sort === 'first_commit');
+  const rest = cols.slice(span).map(c => `<td class="${c.cls || ''}${c.sort === state.sort ? ' sorted' : ''}"></td>`).join('');
+  return `<tr class="group" data-id="${esc(o.id)}"><td colspan="${span}"><div class="tool">
     <button class="fold" data-k="fold:${esc(o.id)}" aria-expanded="${open}" aria-label="${esc(o.name)} and its derived tools"><span aria-hidden="true">▶</span></button>
-    <div>${link(o.url, o.name, 'name')}<div class="desc" title="${esc(val(o.description))}">${esc(val(o.description))}</div></div></div></td>${rest}</tr>`;
+    <div>${link(o.url, o.name, 'name')}<div class="desc" title="${esc(val(o.description))}">${esc(val(o.description))}</div>${catTags(o)}</div></div></td>${rest}</tr>`;
 }
 
 function groupRows(g) {
@@ -391,7 +402,8 @@ function render() {
   $('#dir').textContent = state.desc ? '↓' : '↑';
   $('#dir').setAttribute('aria-label', state.desc ? 'Descending; switch to ascending' : 'Ascending; switch to descending');
   $('#dir').title = state.desc ? 'Descending' : 'Ascending';
-  $('#head').innerHTML = COLUMNS.map(c => {
+  $('table').className = `${state.view} by-${state.sort}`;
+  $('#head').innerHTML = columns().map(c => {
     const on = c.sort === state.sort;
     const text = c.sort ? `<button data-k="sort:${c.sort}" data-sort="${c.sort}">${c.label}${on ? (state.desc ? ' ↓' : ' ↑') : ''}</button>` : c.label;
     return `<th scope="col" class="${c.cls || ''}${on ? ' sorted' : ''}"${c.width ? ` style="width:${c.width}px"` : ''}${c.title ? ` title="${c.title}"` : ''}${on ? ` aria-sort="${state.desc ? 'descending' : 'ascending'}"` : ''}>${text}</th>`;
