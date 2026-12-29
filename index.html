@@ -11,17 +11,16 @@
   color-scheme: light dark;
   --bg: #fff; --fg: #1b2125; --muted: #5c666d; --line: #dfe4e7; --soft: #f4f6f7;
   --accent: #0a6970; --accent-soft: #d3ebed; --on-accent: #fff;
-  --original: #eceff1; --rewrite: #e7f1fc; --speedup: #fdf2d6;
+  --original: #fdf2d6; --rewrite: #e3effc; --speedup: #e1f5e1;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #13171a; --fg: #e3e8ea; --muted: #99a4ab; --line: #2b3338; --soft: #1b2125;
     --accent: #63c5cc; --accent-soft: #1c464a; --on-accent: #0d1a1b;
-    --original: #252c31; --rewrite: #14293d; --speedup: #352b12;
+    --original: #352b12; --rewrite: #14293d; --speedup: #17331d;
   }
 }
 * { box-sizing: border-box; }
-/* The table is 1150px wide at most: its columns in the grouped view, with 270px for the tool names */
 body { margin: 0 auto; padding: 20px 20px 48px; max-width: 1190px; background: var(--bg); color: var(--fg);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
@@ -71,6 +70,8 @@ details#filters summary { cursor: pointer; width: max-content; }
 
 /* Table */
 main { container-type: inline-size; }
+/* In the grouped view, all columns share the spare room; in the flat view, the description takes it */
+@media (min-width: 1190px) { .grouped th:first-child { width: 270px; } }
 .flat th:first-child { width: 230px; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { position: sticky; top: 0; z-index: 1; padding: 6px 10px 6px 0; background: var(--bg); box-shadow: inset 0 -1px var(--line);
@@ -112,7 +113,6 @@ tr.group .cats { flex: none; }
 .fold { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; line-height: 20px; }
 .fold span { display: inline-block; transition: transform .12s; }
 .fold[aria-expanded=true] span { transform: rotate(90deg); }
-.from { color: var(--muted); font-size: 12px; }
 .v { display: inline; padding: 0; border: 0; background: none; text-align: left; }
 .v:hover { color: var(--accent); text-decoration: underline; }
 .v.on { color: var(--accent); }
@@ -124,10 +124,10 @@ tr.group .cats { flex: none; }
 footer { margin-top: 26px; max-width: 90ch; color: var(--muted); font-size: 13px; }
 footer p { margin: 4px 0; }
 
-/* Less important columns go first when there is no room for all, but never the one sorted by.
-   In the flat view, the description takes the room of the license and the date added */
-.flat .c-license, .flat .c-added:not(.sorted), .flat.by-date_added .c-first { display: none; }
-@media (max-width: 1189px) { .c-added:not(.sorted), .flat .c-first:not(.sorted) { display: none; } }
+/* The flat view has no room for all dates, because of the description. The one sorted by always shows */
+.flat .c-added:not(.sorted), .flat.by-date_added .c-first { display: none; }
+@media (max-width: 1189px) { .flat .c-first:not(.sorted) { display: none; } }
+@media (min-width: 1081px) { .c-added { padding-left: 14px; } }   /* the numbers before it are right-aligned */
 
 /* Narrow screens: each row becomes a block, with its cells in a line below the description */
 @media (max-width: 1080px) {
@@ -147,7 +147,7 @@ footer p { margin: 4px 0; }
   td, td:first-child { padding: 0; border: 0; min-width: 0; }
   td:first-child { flex: 1 1 100%; }
   td:empty { display: none; }
-  .c-license { display: none; }
+  .c-added:not(.sorted) { display: none; }
   td.c-first:not(:empty) { display: block !important; }
   td[data-l]::before { content: attr(data-l) " "; color: var(--muted); }
 }
@@ -240,8 +240,7 @@ const COLUMNS = [
   {label: 'First commit', sort: 'first_commit', width: 106, cls: 'date c-first', title: 'Start of the git history, which can be later than the first release'},
   {label: 'Last commit', sort: 'last_commit', width: 106, cls: 'date'},
   {label: 'Stars', sort: 'stars', width: 56, cls: 'num', title: 'Stars of the whole repository'},
-  {label: 'License', width: 112, cls: 'c-license'},
-  {label: 'Added', sort: 'date_added', width: 86, cls: 'date c-added', title: 'When the tool was added to this table'},
+  {label: 'Added', sort: 'date_added', width: 100, cls: 'date c-added', title: 'When the tool was added to this table'},
 ];
 
 const columns = () => COLUMNS.filter(c => !c.flat || state.view === 'flat');
@@ -347,14 +346,13 @@ function toolRow(t, group, remark) {
   const claims = remark ? `<td class="muted" colspan="3">${remark}</td>`
     : cell(ai, 'AI', '', t.evidence ? ` title="Evidence: ${esc(t.evidence)}"` : '')
       + cell(list(t.parity).map(p => pick('parity', p, p)).join(''), 'Parity') + cell(esc(t.speedup), 'Speedup', 'nw');
-  const from = t.parents.length ? `<div class="from">From ${t.parents.map(p => esc(p.name)).join(', ')}</div>` : '';
   const own = (key, label, cls) => cell(key === 'stars' && t.stars !== '.' ? (+t.stars).toLocaleString('en') : esc(val(t[key])),
     label, cls + (key === state.sort ? ' sorted' : ''));
   return `<tr class="${esc(t.type)}${group ? ' child' : ''}">${toolCell(t, group)}
-    ${group ? '' : `<td class="about">${esc(val(t.description))}${from}</td>`}
+    ${group ? '' : `<td class="about">${esc(val(t.description))}</td>`}
     <td>${t.langs.map(l => pick('language', l, l)).join(', ')}</td><td>${pick('type', t.type, t.type)}</td>${claims}
     ${own('first_commit', 'First commit', 'date c-first')}${own('last_commit', 'Last commit', 'date')}${own('stars', 'Stars', 'num')}
-    ${own('license', 'License', 'c-license')}${own('date_added', 'Added', 'date c-added')}</tr>`;
+    ${own('date_added', 'Added', 'date c-added')}</tr>`;
 }
 
 // The text spans the columns that are visible at every width; the cells after it keep the others in place
