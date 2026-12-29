@@ -1,0 +1,24 @@
+category	label	definition
+read-qc	Read QC and preprocessing	Quality control, trimming, error correction, UMI handling and deduplication of sequencing reads
+read-alignment	Read alignment	Mapping sequencing reads to a reference, including spliced alignment
+assembly	Assembly	Genome or transcriptome assembly, polishing and scaffolding
+variant-calling	Variant calling	Detecting or genotyping small variants, structural variants or copy number changes
+variant-annotation	Variant annotation	Predicting effects of variants, and annotating or filtering variant files
+genome-annotation	Genome annotation	Finding genes and other features in genomes
+seq-search	Sequence search and clustering	Searching sequence or profile databases, and clustering sequences
+msa-phylogeny	Multiple alignment and phylogeny	Multiple sequence alignment and tree building
+kmer-sketch	K-mers and sketching	K-mer counting and indexing, sketching, and genome distance estimation
+metagenomics	Metagenomics	Classifying, profiling or binning metagenomic sequences
+pangenome	Pangenomes and comparative genomics	Pangenome construction and gene content comparison
+rnaseq	RNA-seq and expression	Quantification, differential expression and other bulk RNA-seq analysis
+single-cell	Single-cell and spatial	Analysis specific to single-cell or spatial data
+epigenomics	Epigenomics	Methylation, chromatin accessibility, ChIP-seq and chromosome conformation
+stat-genetics	Statistical and population genetics	GWAS, QTL mapping, heritability, imputation and population genetics
+protein-structure	Protein structure	Predicting, comparing, searching or analyzing protein structures
+protein-function	Protein function and properties	Predicting function, localization, stability or other properties from protein sequences
+rna-structure	RNA structure	RNA folding and structure-based RNA search
+proteomics	Proteomics and mass spectrometry	Analysis of mass spectrometry data
+imaging	Bioimaging	Processing and analysis of microscopy and other biological images
+file-utils	File formats and utilities	Reading, converting and manipulating common formats such as FASTA, FASTQ, BAM, VCF and BED
+visualization	Visualization	Genome browsers and plotting of biological data
+other	Other	Anything that does not fit; propose a new category once several tools share a theme
