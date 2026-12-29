@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fasterbio: rewritten and sped-up bioinformatics tools</title>
+<meta name="description" content="Bioinformatics tools that were recently rewritten or sped up, mostly with AI, and the tools they derive from.">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --fg: #1b2125; --muted: #5c666d; --line: #dfe4e7; --soft: #f4f6f7;
+  --accent: #0a6970; --accent-soft: #d3ebed; --on-accent: #fff;
+  --original: #eceff1; --rewrite: #e7f1fc; --speedup: #fdf2d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #13171a; --fg: #e3e8ea; --muted: #99a4ab; --line: #2b3338; --soft: #1b2125;
+    --accent: #63c5cc; --accent-soft: #1c464a; --on-accent: #0d1a1b;
+    --original: #252c31; --rewrite: #14293d; --speedup: #352b12;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; padding: 20px 20px 48px; max-width: 1480px; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.muted { color: var(--muted); }
+
+header h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+header p { margin: 4px 0 0; max-width: 90ch; }
+
+/* Controls */
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 18px 0 8px; scroll-margin-top: 8px; }
+.bar input[type=search] { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.bar input, .bar select, .btn { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.bar label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover, .chip:hover { border-color: var(--accent); }
+.seg { display: flex; }
+.seg .btn:first-child { border-radius: 6px 0 0 6px; }
+.seg .btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.seg .btn[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sort { display: flex; gap: 6px; }
+#dir { width: 32px; padding: 0; }
+
+details#filters { border-block: 1px solid var(--line); padding: 8px 0; }
+details#filters summary { cursor: pointer; width: max-content; }
+.facets { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-top: 8px; }
+.facet { display: flex; gap: 8px; align-items: baseline; }
+.facet.wide { flex: 1 1 100%; }
+.facet > span { flex: none; color: var(--muted); }
+.facet.wide > span { width: 64px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: 12px; background: none; font-size: 13px; }
+/* The type filters double as the legend for the row colors */
+.chip[data-v=Original] { background: var(--original); }
+.chip[data-v=Rewrite] { background: var(--rewrite); }
+.chip[data-v=Speedup] { background: var(--speedup); }
+.chip small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip[aria-pressed=true] small { color: inherit; }
+.chip:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+
+.status { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; min-height: 28px; margin: 10px 0 6px; }
+.link { padding: 0; border: 0; background: none; color: var(--accent); }
+.link:hover { text-decoration: underline; }
+
+/* Table */
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { position: sticky; top: 0; z-index: 1; padding: 6px 10px 6px 0; background: var(--bg); box-shadow: inset 0 -1px var(--line);
+  text-align: left; font-weight: 600; font-size: 13px; white-space: nowrap; vertical-align: bottom; }
+th button { padding: 0; border: 0; background: none; font-weight: inherit; }
+th button:hover { color: var(--accent); }
+th[aria-sort] button { color: var(--accent); }
+td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+th:first-child, td:first-child { padding-left: 6px; }
+td.num, th.num { text-align: right; }
+td.date, td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.nw { white-space: nowrap; }
+td small { display: block; color: var(--muted); font-size: 11.5px; }
+td { overflow-wrap: break-word; }
+tr.Original { --tint: var(--original); }
+tr.Rewrite { --tint: var(--rewrite); }
+tr.Speedup { --tint: var(--speedup); }
+tr[class] { background: var(--tint); }
+/* The tools of an opened group are indented, and so is their background */
+tr.child td:first-child { padding-left: 52px; background: linear-gradient(to right, var(--bg) 40px, transparent 40px); }
+/* A group has a one-line row with its name and description, folded or not */
+tr.group { cursor: pointer; background: none; }
+tr.group:hover { background: var(--soft); }
+tr.group td { padding-block: 3px; }
+tr.group .tool > div { display: flex; align-items: baseline; gap: 12px; }
+tr.group .name { flex: none; min-width: 150px; }
+tr.group .desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#head.bare th:not(:first-child) { visibility: hidden; }   /* no columns to label while all groups are folded */
+.tool { display: flex; gap: 4px; }
+.tool > div { min-width: 0; }
+.tool .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tool .ref { font-size: 12px; margin-left: 6px; }
+.fold { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; line-height: 20px; }
+.fold span { display: inline-block; transition: transform .12s; }
+.fold[aria-expanded=true] span { transform: rotate(90deg); }
+.from { color: var(--muted); font-size: 12px; }
+.v { display: inline; padding: 0; border: 0; background: none; text-align: left; }
+.v:hover { color: var(--accent); text-decoration: underline; }
+.v.on { color: var(--accent); }
+.v.flag { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); font-size: 11.5px; }
+.empty { padding: 32px 0; text-align: center; }
+
+footer { margin-top: 26px; max-width: 90ch; color: var(--muted); font-size: 13px; }
+footer p { margin: 4px 0; }
+
+/* Less important columns go first as the window narrows, but never the one sorted by */
+@media (max-width: 1320px) { .c-added:not(.sorted) { display: none; } }
+@media (max-width: 1240px) { .c-license { display: none; } }
+@media (max-width: 1120px) { .c-first:not(.sorted) { display: none; } }
+
+/* Narrow screens: each row becomes a block, with its cells in a line below the description */
+@media (max-width: 1080px) {
+  table, tbody { display: block; }
+  thead { display: none; }
+  tr { display: flex; flex-wrap: wrap; gap: 1px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  tr[class] { padding-inline: 10px; }
+  tr.child { margin-left: 40px; }
+  tr.child td:first-child { padding: 0; background: none; }
+  tr.group .fold { margin-left: -24px; }
+  tr.group { padding: 3px 10px 3px 30px; }
+  tr.group td { padding: 0; }
+  td, td:first-child { padding: 0; border: 0; min-width: 0; }
+  td:first-child { flex: 1 1 100%; }
+  td:empty { display: none; }
+  td.c-first:not(:empty) { display: block !important; }
+  td[data-l]::before { content: attr(data-l) " "; color: var(--muted); }
+  td small { display: inline; margin-left: 6px; }
+}
+@media (max-width: 760px) {
+  body { padding: 14px 12px 36px; }
+  .facet, .facet.wide { flex: 1 1 100%; flex-direction: column; gap: 3px; }
+  .bar input[type=search] { flex-basis: 100%; max-width: none; }
+  .bar label span { display: none; }
+  tr.child { margin-left: 24px; }
+  tr.group .name { min-width: 0; }
+  tr.group .tool > div { gap: 8px; }
+  /* iOS zooms in on fields with smaller text */
+  .bar input, .bar select { font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>fasterbio</h1>
+  <p>Bioinformatics tools that were recently rewritten or sped up, mostly with AI, and the tools they derive from.
+  Speedups and output parity are the authors’ claims and were not tested here.
+  <a href="https://github.com/lh3/fasterbio">GitHub</a> · <a href="tools.tsv">Download the table</a></p>
+</header>
+
+<main>
+<div class="bar" id="bar">
+  <input type="search" id="q" placeholder="Search tools" aria-label="Search by name, description or GitHub user" autocomplete="off" spellcheck="false">
+  <div class="seg" role="group" aria-label="View">
+    <button class="btn" data-view="grouped">Grouped</button><button class="btn" data-view="flat">Flat</button>
+  </div>
+  <div class="sort"><label><span>Sort by</span><select id="sort" aria-label="Sort by"></select></label><button class="btn" id="dir"></button></div>
+</div>
+<details id="filters" open>
+  <summary>Filters<span id="nfilters"></span></summary>
+  <div class="facets" id="facets"></div>
+</details>
+<div class="status"><span id="status" role="status">Loading…</span><button class="link" id="clear" hidden>Clear filters</button><button class="link" id="foldall" hidden></button></div>
+<table>
+  <thead><tr id="head"></tr></thead>
+  <tbody id="body"></tbody>
+</table>
+<noscript>This page needs JavaScript. The data is in <a href="tools.tsv">tools.tsv</a>.</noscript>
+</main>
+
+<footer>
+  <p><b>Rewrite:</b> a new codebase that reimplements an existing tool. <b>Speedup:</b> the original code, optimized.</p>
+  <p><b>AI:</b> whether AI wrote a substantial part of the tool. “Unknown” means there is no clear evidence either way.</p>
+  <p><b>Parity:</b> whether the output matches the parent tool. “Near” means small or documented differences.</p>
+  <p><b>Speedup figures</b> come from different machines, data and thread counts, so they cannot be compared with each other.</p>
+  <p>The <a href="https://github.com/lh3/fasterbio/blob/master/AGENTS.md">curation rules</a> give the full definitions.</p>
+</footer>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const list = s => !s || s === '.' ? [] : s.split(',');
+const val = s => s === '.' ? '' : s;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Tags shown as filters and next to the tool name. Other tags with these keys appear as written.
+const FLAG_KEYS = ['hw', 'scope', 'status'];
+const FLAG_NAMES = {'hw:gpu': 'GPU', 'scope:partial': 'Partial', 'status:superseded': 'Superseded'};
+
+const FACETS = [
+  {key: 'category', label: 'Category', wide: true, of: t => t.cats, name: v => catName[v] || v},
+  {key: 'language', label: 'Language', wide: true, of: t => t.langs},
+  {key: 'type', label: 'Type', of: t => [t.type], order: ['Original', 'Rewrite', 'Speedup']},
+  // An original has no parent to compare with, so AI and parity apply to derived tools only
+  {key: 'ai', label: 'AI', of: t => t.isOrig ? [] : [t.ai], order: ['yes', 'no', 'unknown']},
+  {key: 'agent', label: 'Agent', of: t => t.agents},
+  {key: 'parity', label: 'Parity', of: t => list(t.parity), order: ['identical', 'near', 'different', 'unknown']},
+  {key: 'tag', label: 'Tags', of: t => t.flags, name: v => FLAG_NAMES[v] || v},
+];
+const facetName = (f, v) => f.name ? f.name(v) : v;
+
+const SORTS = {
+  name: {label: 'Name', desc: false},
+  first_commit: {label: 'First commit', desc: true},
+  last_commit: {label: 'Last commit', desc: true},
+  stars: {label: 'Stars', desc: true},
+  date_added: {label: 'Date added', desc: true},
+};
+const COLUMNS = [
+  {label: 'Tool', sort: 'name'},
+  {label: 'Category', width: 146},
+  {label: 'Language', width: 84},
+  {label: 'Type', width: 68},
+  {label: 'AI', width: 68},
+  {label: 'Parity', width: 72},
+  {label: 'Speedup', width: 98},
+  {label: 'First commit', sort: 'first_commit', width: 106, cls: 'date c-first', title: 'Start of the git history, which can be later than the first release'},
+  {label: 'Last commit', sort: 'last_commit', width: 106, cls: 'date'},
+  {label: 'Stars', sort: 'stars', width: 56, cls: 'num', title: 'Stars of the whole repository'},
+  {label: 'License', width: 112, cls: 'c-license'},
+  {label: 'Added', sort: 'date_added', width: 86, cls: 'date c-added', title: 'When the tool was added to this table'},
+];
+
+let tools = [], byId = {}, catName = {}, catOrder = [];
+const state = {view: 'grouped', sort: 'name', desc: false, q: '', sel: {}};
+const opened = new Set(), closed = new Set();   // groups the reader opened or closed
+
+/* ---------- data ---------- */
+
+function parseTSV(text) {
+  const [head, ...rows] = text.split(/\r?\n/).filter(Boolean).map(l => l.split('\t'));
+  return rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? '.'])));
+}
+
+function prepare(toolText, catText) {
+  for (const c of parseTSV(catText)) { catName[c.category] = c.label; catOrder.push(c.category); }
+  tools = parseTSV(toolText);
+  for (const t of tools) {
+    byId[t.id] = t;
+    t.isOrig = t.type === 'Original';
+    t.cats = list(t.category);
+    t.langs = list(t.language);
+    const tags = list(t.tags).map(s => [s.slice(0, s.indexOf(':')), s]);
+    const values = key => tags.filter(([k]) => k === key).map(([, s]) => s.slice(key.length + 1));
+    t.agents = values('agent');
+    t.speedup = values('speedup').join(', ').replace(/-/g, '–');
+    t.evidence = values('ai_src').join(', ');
+    t.flags = tags.filter(([k]) => FLAG_KEYS.includes(k)).map(([, s]) => s);
+    t.text = [t.name, t.description, val(t.gh_user), val(t.gh_repo)].join(' ').toLowerCase();
+  }
+  for (const t of tools) t.parents = t.isOrig ? [] : list(t.derived_from).map(id => byId[id]).filter(Boolean);
+  const ancestors = (t, out = new Set()) => { for (const p of t.parents) if (!out.has(p)) { out.add(p); ancestors(p, out); } return out; };
+  for (const t of tools) {
+    const up = [...ancestors(t)];
+    t.origins = up.filter(p => p.isOrig);
+    t.flatText = t.text + ' ' + up.map(p => p.name).join(' ').toLowerCase();
+  }
+  for (const t of tools) t.derived = t.isOrig ? tools.filter(d => d.origins.includes(t)) : [];
+}
+
+/* ---------- filtering and sorting ---------- */
+
+const selected = key => state.sel[key] || [];
+const words = () => state.q.toLowerCase().split(/\s+/).filter(Boolean);
+const hasText = (text, ws) => ws.every(w => text.includes(w));
+const passes = (t, skip) => FACETS.every(f => {
+  const s = selected(f.key);
+  return f.key === skip || !s.length || f.of(t).some(v => s.includes(v));
+});
+const isFiltered = () => state.q.trim() !== '' || FACETS.some(f => selected(f.key).length);
+
+const byName = (a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base', numeric: true});
+const sortValue = t => {
+  const v = val(t[state.sort]);
+  return v === '' ? null : state.sort === 'stars' ? +v : v;
+};
+// Compares values in the current direction; missing ones always go last
+function compare(a, b) {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return (a < b) === state.desc ? 1 : -1;
+}
+const byState = (a, b) => state.sort === 'name'
+  ? (state.desc ? -1 : 1) * byName(a, b)
+  : compare(sortValue(a), sortValue(b)) || byName(a, b);
+
+// A group is an original with its derived tools. If the original matches the filters, all its
+// derived tools are listed. If not, only matching ones are, and the group opens to show them.
+function groups() {
+  const ws = words(), out = [];
+  for (const o of tools) {
+    if (!o.isOrig) continue;
+    const match = passes(o) && hasText(o.text, ws);
+    const kids = (match ? o.derived : o.derived.filter(d => passes(d) && hasText(d.text + ' ' + o.text, ws))).slice().sort(byState);
+    if (match || kids.length) out.push({o, kids, auto: !match, best: kids.length ? sortValue(kids[0]) : null});
+  }
+  return out.sort((a, b) => state.sort === 'name' ? byState(a.o, b.o) : compare(a.best, b.best) || byName(a.o, b.o));
+}
+const flatRows = () => { const ws = words(); return tools.filter(t => passes(t) && hasText(t.flatText, ws)).sort(byState); };
+const isOpen = g => !closed.has(g.o.id) && (opened.has(g.o.id) || g.auto);
+
+/* ---------- rendering ---------- */
+
+const pick = (key, v, name, cls = '') =>
+  `<button class="v ${cls}${selected(key).includes(v) ? ' on' : ''}" tabindex="-1" data-f="${key}" data-v="${esc(v)}" title="Filter by ${esc(name)}">${esc(name)}</button>`;
+const link = (url, text, cls = '') => /^https?:\/\//.test(url) ? `<a class="${cls}" href="${esc(url)}">${esc(text)}</a>` : `<span class="${cls}">${esc(text)}</span>`;
+
+function toolCell(t, note) {
+  const refs = list(t.reference).map(r => /^10\./.test(r) ? link('https://doi.org/' + encodeURI(r), 'paper', 'ref')
+    : link(r, /rxiv\.org|\.pdf$/i.test(r) ? 'paper' : 'article', 'ref')).join('');
+  const flags = t.flags.map(v => pick('tag', v, FLAG_NAMES[v] || v, 'flag')).join('');
+  return `<td><div class="tool"><div>${link(t.url, t.name, 'name')}${refs}${flags}
+    <div class="desc">${esc(val(t.description))}</div>${note ? `<div class="from">${note}</div>` : ''}</div></div></td>`;
+}
+
+// The parents of a derived tool, apart from the original it is listed under
+function parentNote(t, group) {
+  const direct = group && t.parents.includes(group);
+  const names = t.parents.filter(p => p !== group).map(p => esc(p.name));
+  return names.length ? `${direct ? 'Also from' : 'From'} ${names.join(', ')}` : '';
+}
+
+// `remark` goes into the AI, parity and speedup columns, which are empty for an original
+function toolRow(t, group, remark) {
+  const ai = t.isOrig ? '' : pick('ai', t.ai, t.ai) + (t.agents.length ? `<small>${esc(t.agents.join(', '))}</small>` : '');
+  const cell = (html, label, cls = '', more = '') => html ? `<td class="${cls}" data-l="${label}"${more}>${html}</td>` : `<td class="${cls}"></td>`;
+  const claims = remark ? `<td class="muted" colspan="3">${remark}</td>`
+    : cell(ai, 'AI', '', t.evidence ? ` title="Evidence: ${esc(t.evidence)}"` : '')
+      + cell(list(t.parity).map(p => pick('parity', p, p)).join(''), 'Parity') + cell(esc(t.speedup), 'Speedup', 'nw');
+  const own = (key, label, cls) => cell(key === 'stars' && t.stars !== '.' ? (+t.stars).toLocaleString('en') : esc(val(t[key])),
+    label, cls + (key === state.sort ? ' sorted' : ''));
+  return `<tr class="${esc(t.type)}${group ? ' child' : ''}">${toolCell(t, parentNote(t, group))}
+    <td>${t.cats.map(c => pick('category', c, catName[c] || c)).join('<br>')}</td>
+    <td>${t.langs.map(l => pick('language', l, l)).join(', ')}</td><td>${pick('type', t.type, t.type)}</td>${claims}
+    ${own('first_commit', 'First commit', 'date c-first')}${own('last_commit', 'Last commit', 'date')}${own('stars', 'Stars', 'num')}
+    ${own('license', 'License', 'c-license')}${own('date_added', 'Added', 'date c-added')}</tr>`;
+}
+
+// The text spans the columns that are visible at every width; the cells after it keep the others in place
+function groupRow(o, open) {
+  const rest = COLUMNS.slice(7).map(c => `<td class="${c.cls || ''}${c.sort === state.sort ? ' sorted' : ''}"></td>`).join('');
+  return `<tr class="group" data-id="${esc(o.id)}"><td colspan="7"><div class="tool">
+    <button class="fold" data-k="fold:${esc(o.id)}" aria-expanded="${open}" aria-label="${esc(o.name)} and its derived tools"><span aria-hidden="true">▶</span></button>
+    <div>${link(o.url, o.name, 'name')}<div class="desc" title="${esc(val(o.description))}">${esc(val(o.description))}</div></div></div></td>${rest}</tr>`;
+}
+
+function groupRows(g) {
+  const {o, kids} = g, open = isOpen(g), total = o.derived.length;
+  if (!open) return groupRow(o, open);
+  const hidden = kids.length < total ? `${kids.length} of ${total} derived tools match` : '';
+  return groupRow(o, open) + toolRow(o, o, hidden) + kids.map(k => toolRow(k, o)).join('');
+}
+
+function renderFacets() {
+  const ws = words(), base = tools.filter(t => hasText(t.flatText, ws));
+  $('#facets').innerHTML = FACETS.map(f => {
+    const all = new Map(), now = new Map();
+    for (const t of tools) for (const v of f.of(t)) all.set(v, (all.get(v) || 0) + 1);
+    for (const t of base) if (passes(t, f.key)) for (const v of f.of(t)) now.set(v, (now.get(v) || 0) + 1);
+    // In the grouped view every group has its original, so filtering for originals does nothing
+    if (f.key === 'type' && state.view === 'grouped') all.delete('Original');
+    const order = f.key === 'category' ? catOrder : f.order;
+    const values = [...all.keys()].sort(order ? (a, b) => order.indexOf(a) - order.indexOf(b) : (a, b) => all.get(b) - all.get(a) || (a < b ? -1 : 1));
+    return `<div class="facet${f.wide ? ' wide' : ''}" role="group" aria-label="${f.label}"><span>${f.label}</span><div class="chips">` + values.map(v => {
+      const on = selected(f.key).includes(v), n = now.get(v) || 0;
+      return `<button class="chip" data-k="${f.key}:${esc(v)}" data-f="${f.key}" data-v="${esc(v)}" aria-pressed="${on}"${!on && !n ? ' disabled' : ''}>${esc(facetName(f, v))} <small>${n}</small></button>`;
+    }).join('') + '</div></div>';
+  }).join('');
+  const n = FACETS.reduce((s, f) => s + selected(f.key).length, 0);
+  $('#nfilters').textContent = n ? ` (${n} selected)` : '';
+}
+
+function render() {
+  const focus = document.activeElement?.dataset?.k;
+  const grouped = state.view === 'grouped';
+  if (grouped && selected('type').includes('Original')) state.sel.type = selected('type').filter(v => v !== 'Original');
+  renderFacets();
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === state.view);
+  $('#sort').value = state.sort;
+  $('#dir').textContent = state.desc ? '↓' : '↑';
+  $('#dir').setAttribute('aria-label', state.desc ? 'Descending; switch to ascending' : 'Ascending; switch to descending');
+  $('#dir').title = state.desc ? 'Descending' : 'Ascending';
+  $('#head').innerHTML = COLUMNS.map(c => {
+    const on = c.sort === state.sort;
+    const text = c.sort ? `<button data-k="sort:${c.sort}" data-sort="${c.sort}">${c.label}${on ? (state.desc ? ' ↓' : ' ↑') : ''}</button>` : c.label;
+    return `<th scope="col" class="${c.cls || ''}${on ? ' sorted' : ''}"${c.width ? ` style="width:${c.width}px"` : ''}${c.title ? ` title="${c.title}"` : ''}${on ? ` aria-sort="${state.desc ? 'descending' : 'ascending'}"` : ''}>${text}</th>`;
+  }).join('');
+
+  let html, shown, bare = false;
+  const foldall = $('#foldall');
+  if (grouped) {
+    const gs = groups();
+    html = gs.map(groupRows).join('');
+    const derived = new Set(gs.flatMap(g => g.kids)).size;
+    shown = gs.length ? `${plural(gs.length, 'original tool')} with ${plural(derived, 'rewrite or speedup').replace('rewrite or speedups', 'rewrites and speedups')}` : '';
+    const allOpen = gs.every(isOpen);
+    bare = !gs.some(isOpen);
+    foldall.textContent = allOpen ? 'Fold all' : 'Unfold all';
+    foldall.onclick = () => { for (const {o} of gs) { (allOpen ? opened : closed).delete(o.id); (allOpen ? closed : opened).add(o.id); } render(); };
+  } else {
+    const rows = flatRows();
+    html = rows.map(t => toolRow(t)).join('');
+    shown = rows.length ? plural(rows.length, 'tool') : '';
+  }
+  foldall.hidden = !grouped || !shown;
+  $('#clear').hidden = !isFiltered();
+  $('#status').textContent = shown || 'No tools match.';
+  $('#body').innerHTML = html;
+  $('#head').classList.toggle('bare', bare);
+  if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus();
+  saveState();
+}
+
+/* ---------- state in the address, so that a view can be shared ---------- */
+
+function saveState() {
+  const p = new URLSearchParams();
+  if (state.view !== 'grouped') p.set('view', state.view);
+  if (state.sort !== 'name' || state.desc) p.set('sort', (state.desc ? '-' : '') + state.sort);
+  if (state.q.trim()) p.set('q', state.q.trim());
+  for (const f of FACETS) if (selected(f.key).length) p.set(f.key, selected(f.key).join(','));
+  const s = p.toString().replace(/%2C/g, ',').replace(/%3A/g, ':');
+  history.replaceState(null, '', s ? '?' + s : location.pathname);
+}
+
+function loadState() {
+  const p = new URLSearchParams(location.search);
+  if (p.get('view') === 'flat') state.view = 'flat';
+  const s = p.get('sort') || '';
+  if (Object.hasOwn(SORTS, s.replace(/^-/, ''))) { state.sort = s.replace(/^-/, ''); state.desc = s[0] === '-'; }
+  state.q = p.get('q') || '';
+  for (const f of FACETS) {
+    const known = new Set(tools.flatMap(f.of));
+    state.sel[f.key] = list(p.get(f.key)).filter(v => known.has(v));
+  }
+}
+
+/* ---------- events ---------- */
+
+function refilter() { closed.clear(); render(); }
+
+function toggleFilter(key, v) {
+  const s = selected(key);
+  state.sel[key] = s.includes(v) ? s.filter(x => x !== v) : [...s, v];
+  refilter();
+}
+
+function setSort(key) {
+  if (state.sort === key) state.desc = !state.desc;
+  else { state.sort = key; state.desc = SORTS[key].desc; }
+  render();
+}
+
+function toggleGroup(id) {
+  const g = groups().find(g => g.o.id === id), open = isOpen(g);
+  (open ? opened : closed).delete(id);
+  (open ? closed : opened).add(id);
+  render();
+}
+
+function listen() {
+  $('#q').addEventListener('input', e => { state.q = e.target.value; refilter(); });
+  $('#sort').addEventListener('change', e => { state.sort = e.target.value; state.desc = SORTS[state.sort].desc; render(); });
+  $('#dir').addEventListener('click', () => { state.desc = !state.desc; render(); });
+  $('#clear').addEventListener('click', () => { state.q = $('#q').value = ''; state.sel = {}; refilter(); $('#q').focus(); });
+  $('#bar').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { state.view = b.dataset.view; render(); } });
+  $('#facets').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) toggleFilter(b.dataset.f, b.dataset.v); });
+  $('#head').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (b) setSort(b.dataset.sort); });
+  $('#body').addEventListener('click', e => {
+    const v = e.target.closest('[data-f]');
+    if (v) {
+      toggleFilter(v.dataset.f, v.dataset.v);
+      if ($('#bar').getBoundingClientRect().top < 0) $('#bar').scrollIntoView();   // show what was selected
+      return;
+    }
+    const row = e.target.closest('tr.group');
+    if (!row || e.target.closest('a') || getSelection().toString()) return;
+    toggleGroup(row.dataset.id);
+  });
+}
+
+async function start() {
+  const get = async f => { const r = await fetch(f, {cache: 'no-cache'}); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.text(); };
+  try {
+    prepare(...await Promise.all([get('tools.tsv'), get('categories.tsv')]));
+  } catch (e) {
+    $('#status').textContent = location.protocol === 'file:'
+      ? 'Browsers do not let a page opened from disk read tools.tsv. See “Web page” in README.md for how to view it locally.'
+      : `Could not load the table (${e.message}).`;
+    return;
+  }
+  loadState();
+  $('#q').value = state.q;
+  $('#sort').innerHTML = Object.entries(SORTS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+  if (matchMedia('(max-width: 760px)').matches) $('#filters').open = false;
+  listen();
+  render();
+}
+start();
+</script>
+</body>
+</html>
