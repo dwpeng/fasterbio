@@ -70,8 +70,6 @@ details#filters summary { cursor: pointer; width: max-content; }
 
 /* Table */
 main { container-type: inline-size; }
-/* In the grouped view, all columns share the spare room; in the flat view, the description takes it */
-@media (min-width: 1190px) { .grouped th:first-child { width: 270px; } }
 .flat th:first-child { width: 230px; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { position: sticky; top: 0; z-index: 1; padding: 6px 10px 6px 0; background: var(--bg); box-shadow: inset 0 -1px var(--line);
@@ -110,6 +108,7 @@ tr.group .cats { flex: none; }
 .tool > div { min-width: 0; }
 .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .ref { font-size: 12px; margin-left: 6px; }
+.dev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold { flex: none; width: 20px; height: 20px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; line-height: 20px; }
 .fold span { display: inline-block; transition: transform .12s; }
 .fold[aria-expanded=true] span { transform: rotate(90deg); }
@@ -124,9 +123,9 @@ tr.group .cats { flex: none; }
 footer { margin-top: 26px; max-width: 90ch; color: var(--muted); font-size: 13px; }
 footer p { margin: 4px 0; }
 
-/* The flat view has no room for all dates, because of the description. The one sorted by always shows */
+/* Only the grouped view on a wide screen has room for all dates. The one sorted by always shows */
 .flat .c-added:not(.sorted), .flat.by-date_added .c-first { display: none; }
-@media (max-width: 1189px) { .flat .c-first:not(.sorted) { display: none; } }
+@media (max-width: 1189px) { .c-added:not(.sorted), .flat .c-first:not(.sorted), .by-date_added .c-first { display: none; } }
 @media (min-width: 1081px) { .c-added { padding-left: 14px; } }   /* the numbers before it are right-aligned */
 
 /* Narrow screens: each row becomes a block, with its cells in a line below the description */
@@ -147,7 +146,7 @@ footer p { margin: 4px 0; }
   td, td:first-child { padding: 0; border: 0; min-width: 0; }
   td:first-child { flex: 1 1 100%; }
   td:empty { display: none; }
-  .c-added:not(.sorted) { display: none; }
+  .dev { display: inline; white-space: normal; }
   td.c-first:not(:empty) { display: block !important; }
   td[data-l]::before { content: attr(data-l) " "; color: var(--muted); }
 }
@@ -231,19 +230,20 @@ const SORTS = {
 };
 const COLUMNS = [
   {label: 'Tool', sort: 'name'},
-  {label: 'Description', flat: true},   // in the grouped view, the group's own row has it
-  {label: 'Language', width: 108},
-  {label: 'Type', width: 68},
-  {label: 'AI', width: 68},
-  {label: 'Parity', width: 72},
-  {label: 'Speedup', width: 98},
-  {label: 'First commit', sort: 'first_commit', width: 106, cls: 'date c-first', title: 'Start of the git history, which can be later than the first release'},
-  {label: 'Last commit', sort: 'last_commit', width: 106, cls: 'date'},
+  {label: 'Description', view: 'flat'},   // in the grouped view, the group's own row has it
+  {label: 'Developer', view: 'grouped', width: 132, title: 'User or organization that hosts the repository'},
+  {label: 'Language', width: 100},
+  {label: 'Type', width: 66},
+  {label: 'AI', width: 66},
+  {label: 'Parity', width: 68},
+  {label: 'Speedup', width: 86},
+  {label: 'First commit', sort: 'first_commit', width: 105, cls: 'date c-first', title: 'Start of the git history, which can be later than the first release'},
+  {label: 'Last commit', sort: 'last_commit', width: 105, cls: 'date'},
   {label: 'Stars', sort: 'stars', width: 56, cls: 'num', title: 'Stars of the whole repository'},
-  {label: 'Added', sort: 'date_added', width: 100, cls: 'date c-added', title: 'When the tool was added to this table'},
+  {label: 'Added', sort: 'date_added', width: 98, cls: 'date c-added', title: 'When the tool was added to this table'},
 ];
 
-const columns = () => COLUMNS.filter(c => !c.flat || state.view === 'flat');
+const columns = () => COLUMNS.filter(c => !c.view || c.view === state.view);
 
 let tools = [], byId = {}, catName = {}, catOrder = [];
 const state = {view: 'grouped', sort: 'name', desc: false, q: '', sel: {}};
@@ -332,6 +332,12 @@ const link = (url, text, cls = '') => /^https?:\/\//.test(url) ? `<a class="${cl
 
 const catTags = t => `<div class="cats">${t.cats.map(c => pick('category', c, catName[c] || c, 'cat')).join('')}</div>`;
 
+// The account on GitHub, or else on the site that the URL points to
+function developer(t) {
+  const [, site, user] = t.gh_user !== '.' ? [, 'https://github.com/', t.gh_user] : /^(https:\/\/(?:gitlab\.com|bitbucket\.org)\/)([^/]+)/.exec(t.url) || [];
+  return user ? `<div class="dev" title="${esc(user)}">${link(site + user, user)}</div>` : '';
+}
+
 function toolCell(t, group) {
   const refs = list(t.reference).map(r => /^10\./.test(r) ? link('https://doi.org/' + encodeURI(r), 'paper', 'ref')
     : link(r, /rxiv\.org|\.pdf$/i.test(r) ? 'paper' : 'article', 'ref')).join('');
@@ -349,7 +355,7 @@ function toolRow(t, group, remark) {
   const own = (key, label, cls) => cell(key === 'stars' && t.stars !== '.' ? (+t.stars).toLocaleString('en') : esc(val(t[key])),
     label, cls + (key === state.sort ? ' sorted' : ''));
   return `<tr class="${esc(t.type)}${group ? ' child' : ''}">${toolCell(t, group)}
-    ${group ? '' : `<td class="about">${esc(val(t.description))}</td>`}
+    ${group ? cell(developer(t), 'Developer') : `<td class="about">${esc(val(t.description))}</td>`}
     <td>${t.langs.map(l => pick('language', l, l)).join(', ')}</td><td>${pick('type', t.type, t.type)}</td>${claims}
     ${own('first_commit', 'First commit', 'date c-first')}${own('last_commit', 'Last commit', 'date')}${own('stars', 'Stars', 'num')}
     ${own('date_added', 'Added', 'date c-added')}</tr>`;
